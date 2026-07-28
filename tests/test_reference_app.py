@@ -6,8 +6,10 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+import app.services.core as core
+from app.adapters.tiktok import MockTikTokAdapter
 from app.db import SessionLocal
-from app.models import AuditLog, Authorization, ContentAsset, PerformanceSnapshot, PlatformVideo, Product, PublishTask, TikTokAccount, TikTokShop
+from app.models import AuditLog, Authorization, ContentAsset, PerformanceSnapshot, PlatformVideo, Product, PublishStatusEvent, PublishTask, TikTokAccount, TikTokShop
 from app.seed import seed
 from app.services.core import DataDeletionService, OperatorService, PerformanceService, PublishService, from_json, to_json
 
@@ -44,8 +46,12 @@ def test_mock_authorization_creates_active_and_records_scopes(client):
     r = client.post("/api/authorizations/mock/start", json={"account_id": account.id, "shop_id": shop.id, "scopes": ["profile.read", "video.publish"]})
     assert r.status_code == 200
     body = r.json()
+    response_text = r.text
     assert body["status"] == "ACTIVE"
-    assert "video.publish" in from_json(body["scopes_json"])
+    assert "video.publish" in body["scopes"]
+    assert "access_token_masked" in body
+    assert "access_token_mock" not in response_text
+    assert "refresh_token_mock" not in response_text
 
 
 def test_authorization_revoke_blocks_publish(client):
@@ -230,6 +236,269 @@ def test_audit_log_does_not_contain_full_mock_token(client):
     with SessionLocal() as db:
         summaries = "\n".join(log.summary for log in db.scalars(select(AuditLog)))
     assert "mock_access_seed_active_1234" not in summaries
+
+
+def test_authorization_api_returns_safe_schema_and_masked_tokens(client):
+    with SessionLocal() as db:
+        auth = db.scalar(select(Authorization).where(Authorization.access_token_mock == "mock_access_seed_active_1234"))
+        auth.refresh_token_mock = "mock_refresh_secret_should_not_leave_db_9876"
+        db.commit()
+        token = auth.access_token_mock
+        refresh = auth.refresh_token_mock
+
+    r = client.get("/api/authorizations")
+
+    assert r.status_code == 200
+    response_text = r.text
+    body = r.json()
+    assert body
+    first = next(item for item in body if item["id"] == auth.id)
+    assert set(first) == {
+        "id",
+        "account_id",
+        "shop_id",
+        "provider",
+        "status",
+        "scopes",
+        "expires_at",
+        "revoked_at",
+        "last_verified_at",
+        "created_at",
+        "updated_at",
+        "access_token_masked",
+    }
+    assert "access_token_mock" not in response_text
+    assert "refresh_token_mock" not in response_text
+    assert "_sa_instance_state" not in response_text
+    assert token not in response_text
+    assert refresh not in response_text
+    assert first["access_token_masked"] == "mock_access_****1234"
+    assert first["access_token_masked"] != token
+
+    with SessionLocal() as db:
+        summaries = "\n".join(log.summary for log in db.scalars(select(AuditLog)))
+    assert token not in summaries
+    assert refresh not in summaries
+
+
+def test_authorization_api_masks_short_token_without_returning_original(client):
+    with SessionLocal() as db:
+        auth = db.scalar(select(Authorization).where(Authorization.status == "ACTIVE"))
+        auth.access_token_mock = "abc"
+        db.commit()
+        auth_id = auth.id
+
+    r = client.get("/api/authorizations")
+
+    assert r.status_code == 200
+    item = next(row for row in r.json() if row["id"] == auth_id)
+    assert item["access_token_masked"] == "****"
+    assert item["access_token_masked"] != "abc"
+    assert "abc" not in r.text
+
+
+def test_authorization_detail_page_only_displays_masked_token(client):
+    with SessionLocal() as db:
+        auth = db.scalar(select(Authorization).where(Authorization.access_token_mock == "mock_access_seed_active_1234"))
+
+    r = client.get(f"/accounts/{auth.account_id}")
+
+    assert r.status_code == 200
+    assert "mock_access_seed_active_1234" not in r.text
+    assert "mock_access_****1234" in r.text
+
+
+def test_authorization_shop_mismatch_rejects_without_publish_side_effects(client, monkeypatch):
+    calls = {"create_publish": 0, "publish_success": 0}
+
+    class SpyAdapter(MockTikTokAdapter):
+        def create_publish(self, task_id: int):
+            calls["create_publish"] += 1
+            return super().create_publish(task_id)
+
+        def publish_success(self, task_id: int):
+            calls["publish_success"] += 1
+            return super().publish_success(task_id)
+
+    monkeypatch.setattr(core, "MockTikTokAdapter", SpyAdapter)
+    with SessionLocal() as db:
+        shop_b = db.scalar(select(TikTokShop).where(TikTokShop.platform_shop_id == "mock_shop_uk_001"))
+        product_b = db.scalar(select(Product).where(Product.sku == "SKU-OTHER-SHOP"))
+        auth_a = db.scalar(select(Authorization).where(Authorization.access_token_mock == "mock_access_seed_active_1234"))
+        before_tasks = len(db.scalars(select(PublishTask)).all())
+        before_events = len(db.scalars(select(PublishStatusEvent)).all())
+        before_videos = len(db.scalars(select(PlatformVideo)).all())
+        before_audits = len(db.scalars(select(AuditLog)).all())
+
+    r = client.post(
+        "/api/publish-tasks",
+        json=valid_publish_payload(
+            key="mismatch-shop",
+            shop_id=shop_b.id,
+            product_id=product_b.id,
+            auth_id=auth_a.id,
+        ),
+    )
+
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "AUTHORIZATION_SHOP_MISMATCH"
+    assert "mock_access_seed_active_1234" not in r.text
+    assert "traceback" not in r.text.lower()
+    assert calls == {"create_publish": 0, "publish_success": 0}
+    with SessionLocal() as db:
+        assert len(db.scalars(select(PublishTask)).all()) == before_tasks
+        assert len(db.scalars(select(PublishStatusEvent)).all()) == before_events
+        assert len(db.scalars(select(PlatformVideo)).all()) == before_videos
+        audits = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
+        assert len(audits) == before_audits + 1
+        failed = audits[-1]
+        assert failed.action == "PUBLISH_TASK_CREATE_REJECTED"
+        assert failed.resource_type == "PublishTask"
+        assert failed.result == "FAILED"
+        assert "mock_access_seed_active_1234" not in failed.summary
+
+
+def test_authorization_without_shop_is_rejected_and_audited(client):
+    with SessionLocal() as db:
+        account = db.scalar(select(TikTokAccount).where(TikTokAccount.username == "mock_active_creator"))
+        auth = Authorization(
+            account_id=account.id,
+            shop_id=None,
+            provider="MOCK_TIKTOK",
+            status="ACTIVE",
+            scopes_json=to_json(["profile.read", "video.publish"]),
+            access_token_mock="mock_access_unbound_1234",
+            refresh_token_mock="mock_refresh_unbound_9876",
+            expires_at=datetime.utcnow() + timedelta(days=30),
+            last_verified_at=datetime.utcnow(),
+        )
+        db.add(auth)
+        db.commit()
+        auth_id = auth.id
+        before_tasks = len(db.scalars(select(PublishTask)).all())
+        before_events = len(db.scalars(select(PublishStatusEvent)).all())
+        before_audits = len(db.scalars(select(AuditLog)).all())
+
+    r = client.post("/api/publish-tasks", json=valid_publish_payload(key="unbound-auth", auth_id=auth_id))
+
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "AUTHORIZATION_SHOP_MISMATCH"
+    with SessionLocal() as db:
+        assert len(db.scalars(select(PublishTask)).all()) == before_tasks
+        assert len(db.scalars(select(PublishStatusEvent)).all()) == before_events
+        audits = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
+        assert len(audits) == before_audits + 1
+        assert audits[-1].result == "FAILED"
+        assert "mock_access_unbound_1234" not in audits[-1].summary
+
+
+def test_same_shop_authorization_still_creates_queued_task(client):
+    r = client.post("/api/publish-tasks", json=valid_publish_payload(key="same-shop-ok"))
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "QUEUED"
+    with SessionLocal() as db:
+        task = db.get(PublishTask, body["id"])
+        assert task is not None
+        assert task.status == "QUEUED"
+
+
+def test_create_test_product_persists_audit_log_with_product_id(client):
+    with SessionLocal() as db:
+        before_products = len(db.scalars(select(Product)).all())
+        before_audits = len(db.scalars(select(AuditLog)).all())
+
+    r = client.post("/products", follow_redirects=False)
+
+    assert r.status_code == 303
+    with SessionLocal() as db:
+        products = db.scalars(select(Product).order_by(Product.id)).all()
+        audits = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
+        assert len(products) == before_products + 1
+        assert len(audits) == before_audits + 1
+        product = products[-1]
+        audit = audits[-1]
+        assert audit.action == "PRODUCT_CREATED"
+        assert audit.resource_type == "Product"
+        assert audit.resource_id == str(product.id)
+        assert audit.result == "SUCCESS"
+        assert "mock_access_" not in audit.summary
+        assert "mock_refresh_" not in audit.summary
+
+
+def test_create_test_product_failure_does_not_create_success_audit(client):
+    with SessionLocal() as db:
+        for shop in db.scalars(select(TikTokShop)).all():
+            db.delete(shop)
+        db.commit()
+        before_success = len(db.scalars(select(AuditLog).where(AuditLog.action == "PRODUCT_CREATED", AuditLog.result == "SUCCESS")).all())
+
+    r = client.post("/products", follow_redirects=False)
+
+    assert r.status_code == 422
+    with SessionLocal() as db:
+        after_success = len(db.scalars(select(AuditLog).where(AuditLog.action == "PRODUCT_CREATED", AuditLog.result == "SUCCESS")).all())
+        assert after_success == before_success
+
+
+def test_products_page_still_accessible(client):
+    r = client.get("/products")
+
+    assert r.status_code == 200
+    assert "商品中心" in r.text
+
+
+def test_dev_advance_missing_task_returns_404_without_side_effects(client):
+    with SessionLocal() as db:
+        before_events = len(db.scalars(select(PublishStatusEvent)).all())
+        before_videos = len(db.scalars(select(PlatformVideo)).all())
+
+    r = client.post("/dev/mock/publish-tasks/999999/advance")
+
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "PUBLISH_TASK_NOT_FOUND"
+    assert "traceback" not in r.text.lower()
+    with SessionLocal() as db:
+        assert len(db.scalars(select(PublishStatusEvent)).all()) == before_events
+        assert len(db.scalars(select(PlatformVideo)).all()) == before_videos
+
+
+def test_dev_advance_queued_task_still_enters_uploading_and_records_event(client):
+    r = client.post("/api/publish-tasks", json=valid_publish_payload(key="advance-default"))
+    task_id = r.json()["id"]
+    with SessionLocal() as db:
+        before_events = len(db.scalars(select(PublishStatusEvent).where(PublishStatusEvent.publish_task_id == task_id)).all())
+
+    rr = client.post(f"/dev/mock/publish-tasks/{task_id}/advance")
+
+    assert rr.status_code == 200
+    assert rr.json()["status"] == "UPLOADING"
+    with SessionLocal() as db:
+        task = db.get(PublishTask, task_id)
+        events = db.scalars(select(PublishStatusEvent).where(PublishStatusEvent.publish_task_id == task_id)).all()
+        assert task.status == "UPLOADING"
+        assert task.platform_publish_id is not None
+        assert len(events) == before_events + 1
+
+
+def test_dev_mock_routes_disabled_no_database_side_effects(monkeypatch):
+    with SessionLocal() as db:
+        before_events = len(db.scalars(select(PublishStatusEvent)).all())
+        before_videos = len(db.scalars(select(PlatformVideo)).all())
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ENABLE_DEV_CONTROLS", "false")
+    import app.main as main
+    disabled_app = main.create_app()
+    from fastapi.testclient import TestClient
+
+    with TestClient(disabled_app) as c:
+        r = c.post("/dev/mock/publish-tasks/1/advance")
+
+    assert r.status_code == 404
+    with SessionLocal() as db:
+        assert len(db.scalars(select(PublishStatusEvent)).all()) == before_events
+        assert len(db.scalars(select(PlatformVideo)).all()) == before_videos
 
 
 def test_review_submit_approve_reject_flow(client):

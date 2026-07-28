@@ -45,10 +45,16 @@ def from_json(raw: str):
     return json.loads(raw or "[]")
 
 
-def mask_token(token: str) -> str:
+def mask_token(token: str | None) -> str | None:
     if not token:
-        return ""
-    return f"{token[:12]}****{token[-4:]}"
+        return None
+    if len(token) <= 4:
+        return "****"
+    if len(token) <= 8:
+        return f"{token[0]}****{token[-1]}"
+    if token.startswith("mock_access_"):
+        return f"mock_access_****{token[-4:]}"
+    return f"{token[:4]}****{token[-4:]}"
 
 
 def normalize_hashtags(raw: str | list[str]) -> list[str]:
@@ -231,7 +237,7 @@ class PublishService:
         shop = self.db.get(TikTokShop, int(payload["shop_id"]))
         product = self.db.get(Product, int(payload["product_id"]))
         auth = self.db.get(Authorization, int(payload["authorization_id"]))
-        self._validate_publish(asset, account, shop, product, auth, payload)
+        self._validate_publish(asset, account, shop, product, auth, payload, actor_id)
         hashtags = normalize_hashtags(payload.get("hashtags", ""))
         task = PublishTask(
             idempotency_key=payload["idempotency_key"],
@@ -256,7 +262,7 @@ class PublishService:
         self.audit.log("PUBLISH_TASK_CREATED", "PublishTask", task.id, summary="Publish task queued for Mock TikTok processing", actor_id=actor_id)
         return task
 
-    def _validate_publish(self, asset, account, shop, product, auth, payload: dict) -> None:
+    def _validate_publish(self, asset, account, shop, product, auth, payload: dict, actor_id: int) -> None:
         if not asset:
             raise AppError("ASSET_NOT_FOUND", "Content asset not found.", 404)
         if asset.asset_type != "VIDEO":
@@ -283,6 +289,17 @@ class PublishService:
             raise AppError("AUTHORIZATION_ACCOUNT_MISMATCH", "Authorization does not belong to selected account.", 422)
         if not shop:
             raise AppError("SHOP_NOT_FOUND", "Shop not found.", 404)
+        if auth.shop_id is None or auth.shop_id != shop.id:
+            self.audit.log(
+                "PUBLISH_TASK_CREATE_REJECTED",
+                "PublishTask",
+                "not_created",
+                result="FAILED",
+                summary=f"Authorization {auth.id} is not bound to selected shop {shop.id}",
+                actor_id=actor_id,
+            )
+            self.db.commit()
+            raise AppError("AUTHORIZATION_SHOP_MISMATCH", "The selected authorization is not bound to the selected shop.", 422)
         if not product:
             raise AppError("PRODUCT_NOT_FOUND", "Product not found.", 404)
         if product.shop_id != shop.id:

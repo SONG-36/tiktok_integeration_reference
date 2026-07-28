@@ -44,6 +44,8 @@ from app.services.core import (
     mask_token,
     normalize_hashtags,
 )
+from app.schemas import AuthorizationResponse
+from app.services.audit import AuditService
 
 templates = Jinja2Templates(directory="app/templates")
 templates.env.filters["json_loads"] = from_json
@@ -166,7 +168,8 @@ def create_app() -> FastAPI:
             raise AppError("SHOP_NOT_FOUND", "Create a shop before products.", 422)
         product = Product(shop_id=shop.id, name="Mock 新商品", sku=f"MOCK-{uuid.uuid4().hex[:6]}", platform_product_id=f"mock_product_{uuid.uuid4().hex[:8]}", market=shop.market, status="ACTIVE", allow_attachment=True, source="MOCK_SEED")
         db.add(product)
-        AuditLog(action="PRODUCT_CREATED", resource_type="Product", resource_id="pending", result="SUCCESS", summary="Mock test product created", request_id=str(uuid.uuid4()))
+        db.flush()
+        AuditService(db).log("PRODUCT_CREATED", "Product", product.id, result="SUCCESS", summary="Mock test product created")
         db.commit()
         return RedirectResponse("/products", status_code=303)
 
@@ -337,27 +340,43 @@ def create_app() -> FastAPI:
     def serialize(obj):
         return jsonable_encoder(obj)
 
+    def serialize_authorization(auth: Authorization) -> dict:
+        return AuthorizationResponse(
+            id=auth.id,
+            account_id=auth.account_id,
+            shop_id=auth.shop_id,
+            provider=auth.provider,
+            status=auth.status,
+            scopes=from_json(auth.scopes_json),
+            expires_at=auth.expires_at,
+            revoked_at=auth.revoked_at,
+            last_verified_at=auth.last_verified_at,
+            created_at=auth.created_at,
+            updated_at=auth.updated_at,
+            access_token_masked=mask_token(auth.access_token_mock),
+        ).model_dump(mode="json")
+
     @app.get("/api/accounts")
     def api_accounts(db: Session = Depends(get_db)):
         return db.scalars(select(TikTokAccount)).all()
 
-    @app.get("/api/authorizations")
+    @app.get("/api/authorizations", response_model=list[AuthorizationResponse])
     def api_authorizations(db: Session = Depends(get_db)):
-        return db.scalars(select(Authorization)).all()
+        return [serialize_authorization(auth) for auth in db.scalars(select(Authorization)).all()]
 
     @app.post("/api/authorizations/mock/start")
     def api_mock_auth(payload: dict, db: Session = Depends(get_db)):
         actor = current_operator(db)
         auth = AuthorizationService(db).create_mock_authorization(int(payload["account_id"]), payload.get("shop_id"), payload.get("scopes", []), actor.id)
         db.commit()
-        return serialize(auth)
+        return serialize_authorization(auth)
 
     @app.post("/api/authorizations/{id}/revoke")
     def api_revoke(id: int, db: Session = Depends(get_db)):
         actor = current_operator(db)
         auth = AuthorizationService(db).revoke(id, actor.id)
         db.commit()
-        return serialize(auth)
+        return serialize_authorization(auth)
 
     @app.get("/api/products")
     def api_products(db: Session = Depends(get_db)):
@@ -456,6 +475,8 @@ def create_app() -> FastAPI:
         def dev_advance(task_id: int, to_status: str | None = Form(None), db: Session = Depends(get_db)):
             actor = current_operator(db)
             task = db.get(PublishTask, task_id)
+            if not task:
+                raise AppError("PUBLISH_TASK_NOT_FOUND", "Publish task was not found.", 404)
             next_status = to_status
             if not next_status:
                 order = {"QUEUED": "UPLOADING", "UPLOADING": "PROCESSING", "PROCESSING": "PUBLISHED"}
