@@ -1,0 +1,2 @@
+{% extends "base.html" %}
+{% block content %}<h1>商品详情</h1><div class="card"><pre>{{ product.__dict__ if product else "未找到" }}</pre></div>{% endblock %}

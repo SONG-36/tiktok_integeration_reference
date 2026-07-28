@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>操作未完成</h1>
+  <p><span class="badge danger">{{ error.code }}</span></p>
+  <p>{{ error.message }}</p>
+  <p class="muted">request_id: {{ error.request_id }}</p>
+</div>
+{% endblock %}

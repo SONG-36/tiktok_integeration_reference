@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>数据与授权</h1>
+<div class="card"><h2>授权</h2><table><tr><th>ID</th><th>账号</th><th>状态</th><th>操作</th></tr>{% for auth in auths %}<tr><td>{{ auth.id }}</td><td>{{ auth.account.display_name }}</td><td>{{ auth.status }}</td><td>{% if auth.status == "ACTIVE" %}<form method="post" action="/authorizations/{{ auth.id }}/revoke"><button class="danger">解除授权</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>删除同步表现数据</h2><p class="muted">影响范围：PerformanceSnapshot 与对应 Performance SyncRun。不会删除审计日志、内容资产或账号记录。</p>{% for account in accounts %}<form method="post" action="/data-and-authorization/{{ account.id }}/delete-performance-data"><label><input type="checkbox" name="confirmed" required> 二次确认删除 {{ account.display_name }} 的同步表现数据</label><button class="danger">删除同步数据</button></form>{% endfor %}</div>
+{% endblock %}

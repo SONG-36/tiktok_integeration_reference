@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>发布任务详情 #{{ task.id }}</h1>
+<div class="card">
+  <p>状态 <span class="badge">{{ task.status }}</span> · platform_publish_id {{ task.platform_publish_id or "未生成" }} · platform_video_id {{ task.platform_video_id or "未生成" }}</p>
+  <p>Caption: {{ task.caption }}</p>
+  <p>Hashtags: {{ (task.hashtags_json|json_loads)|join(" ") }}</p>
+  <p>商品点击、加购、订单、GMV：<span class="badge">当前权限或接口未接入</span></p>
+  <div class="actions">
+    {% if settings.dev_controls_enabled %}
+    <form method="post" action="/dev/mock/publish-tasks/{{ task.id }}/advance"><button>模拟下一步</button></form>
+    <form method="post" action="/dev/mock/publish-tasks/{{ task.id }}/fail"><button class="danger">模拟失败</button></form>
+    {% endif %}
+    {% if task.status == "FAILED" %}<form method="post" action="/publish-tasks/{{ task.id }}/retry"><button>人工重试</button></form>{% endif %}
+    {% if task.status == "QUEUED" %}<form method="post" action="/publish-tasks/{{ task.id }}/cancel"><button class="secondary">取消</button></form>{% endif %}
+    {% if video %}<a class="button" href="/videos/{{ video.id }}/performance">查看表现数据</a>{% endif %}
+  </div>
+</div>
+<div class="card"><h2>状态时间线</h2><table><tr><th>from</th><th>to</th><th>reason</th><th>source</th><th>time</th></tr>{% for e in events %}<tr><td>{{ e.from_status }}</td><td>{{ e.to_status }}</td><td>{{ e.reason }}</td><td>{{ e.source }}</td><td>{{ e.created_at }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

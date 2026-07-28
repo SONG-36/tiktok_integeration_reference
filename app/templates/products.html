@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="actions"><h1>商品中心</h1><form method="post" action="/products"><button>创建测试商品</button></form></div>
+<table><tr><th>本地商品 ID</th><th>平台商品 ID</th><th>商品名称</th><th>SKU</th><th>店铺</th><th>市场</th><th>状态</th><th>允许挂载</th><th>数据来源</th><th>最近同步</th></tr>
+{% for product in products %}<tr><td><a href="/products/{{ product.id }}">{{ product.id }}</a></td><td>{{ product.platform_product_id }}</td><td>{{ product.name }}</td><td>{{ product.sku }}</td><td>{{ product.shop.name }}</td><td>{{ product.market }}</td><td>{{ product.status }}</td><td>{{ "是" if product.allow_attachment else "否" }}</td><td><span class="badge mock">{{ product.source }}</span></td><td>{{ product.last_synced_at or "未同步" }}</td></tr>{% else %}<tr><td colspan="10">暂无商品</td></tr>{% endfor %}
+</table>
+{% endblock %}

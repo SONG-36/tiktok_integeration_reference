@@ -1,0 +1,2 @@
+{% extends "base.html" %}
+{% block content %}<h1>审核与发布</h1><table><tr><th>资产</th><th>状态</th><th>操作</th></tr>{% for asset in assets %}<tr><td>{{ asset.filename }}</td><td>{{ asset.review_status }}</td><td><a href="/publish/{{ asset.id }}">配置发布</a></td></tr>{% else %}<tr><td colspan="3">暂无已通过视频</td></tr>{% endfor %}</table>{% endblock %}

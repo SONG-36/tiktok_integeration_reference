@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>工作台</h1>
+<div class="grid">
+  <div class="card">待审核内容<div class="metric">{{ counts.pending_review }}</div></div>
+  <div class="card">已通过内容<div class="metric">{{ counts.approved }}</div></div>
+  <div class="card">待发布任务<div class="metric">{{ counts.queued }}</div></div>
+  <div class="card">处理中任务<div class="metric">{{ counts.processing }}</div></div>
+  <div class="card">发布失败任务<div class="metric">{{ counts.failed }}</div></div>
+  <div class="card">授权即将过期<div class="metric">{{ counts.expiring_auth }}</div></div>
+</div>
+<div class="card">
+  <h2>最近发布任务</h2>
+  <table><tr><th>ID</th><th>内容</th><th>状态</th><th>平台视频</th></tr>
+  {% for task in recent_tasks %}<tr><td><a href="/publish-tasks/{{ task.id }}">{{ task.id }}</a></td><td>{{ task.content_asset.filename }}</td><td><span class="badge">{{ task.status }}</span></td><td>{{ task.platform_video_id or "未发布" }}</td></tr>{% else %}<tr><td colspan="4">暂无发布任务</td></tr>{% endfor %}
+  </table>
+</div>
+<div class="card">
+  <h2>最近同步状态</h2>
+  <table><tr><th>ID</th><th>类型</th><th>状态</th><th>数据来源</th></tr>
+  {% for run in recent_syncs %}<tr><td>{{ run.id }}</td><td>{{ run.sync_type }}</td><td>{{ run.status }}</td><td><span class="badge mock">{{ run.source }}</span></td></tr>{% else %}<tr><td colspan="4">暂无同步记录</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

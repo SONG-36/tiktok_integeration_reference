@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="actions"><h1>内容表现</h1>{% if video %}<form method="post" action="/videos/{{ video.id }}/sync-performance"><button>同步表现数据</button></form>{% endif %}</div>
+<div class="card">视频 ID: {{ video.platform_video_id if video else "未找到" }} · 发布时间 {{ video.published_at if video }}</div>
+<table><tr><th>captured_at</th><th>views</th><th>likes</th><th>comments</th><th>shares</th><th>engagement_rate</th><th>数据来源</th><th>商品指标</th></tr>
+{% for s in snapshots %}<tr><td>{{ s.captured_at }}</td><td>{{ s.views }} <span class="badge mock">MOCK_TIKTOK_API</span></td><td>{{ s.likes }}</td><td>{{ s.comments }}</td><td>{{ s.shares }}</td><td>{{ "%.4f"|format(s.engagement_rate) if s.engagement_rate is not none else "暂不可获取" }} <span class="badge">SYSTEM_CALCULATED</span></td><td>{{ s.source }}</td><td>当前权限或接口未接入</td></tr>{% else %}<tr><td colspan="8">数据尚未同步，暂不可获取</td></tr>{% endfor %}
+</table>
+{% endblock %}

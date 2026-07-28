@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>内容资产详情</h1>
+<div class="card">
+  <h2>{{ asset.filename if asset else "未找到" }}</h2>
+  {% if asset %}
+  <div class="preview">{% if asset.file_path %}文件路径：{{ asset.file_path }}{% else %}该条为 Mock Asset，仅用于流程演示；原始文件当前不可用。{% endif %}</div>
+  <p>类型 {{ asset.asset_type }} · MIME {{ asset.mime_type }} · 尺寸 {{ asset.width }}x{{ asset.height }} · 时长 {{ asset.duration_seconds or "无" }}</p>
+  <p>来源 <span class="badge mock">{{ asset.source }}</span> · 提示词 {{ asset.generation_task.prompt if asset.generation_task else "无" }} · 模型 {{ asset.generation_task.model if asset.generation_task else "无" }}</p>
+  <p>审核状态 <span class="badge">{{ asset.review_status }}</span></p>
+  <div class="actions">
+    <form method="post" action="/assets/{{ asset.id }}/submit-review"><button>提交审核</button></form>
+    <a class="button secondary" href="/assets/{{ asset.id }}/review">审核</a>
+    {% if asset.review_status == "APPROVED" and asset.asset_type == "VIDEO" %}<a class="button" href="/publish/{{ asset.id }}">配置发布</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+<div class="card"><h2>审核记录</h2><table><tr><th>决策</th><th>原因</th><th>时间</th></tr>{% for r in reviews %}<tr><td>{{ r.decision }}</td><td>{{ r.rejection_reason or "无" }}</td><td>{{ r.created_at }}</td></tr>{% else %}<tr><td colspan="3">暂无</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>发布记录</h2><table><tr><th>ID</th><th>状态</th><th>平台视频</th></tr>{% for t in tasks %}<tr><td><a href="/publish-tasks/{{ t.id }}">{{ t.id }}</a></td><td>{{ t.status }}</td><td>{{ t.platform_video_id or "未发布" }}</td></tr>{% else %}<tr><td colspan="3">暂无</td></tr>{% endfor %}</table></div>
+{% endblock %}

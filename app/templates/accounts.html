@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="actions"><h1>账号与店铺</h1><a class="button" href="/mock-tiktok/authorize">连接 TikTok</a></div>
+<table><tr><th>连接名称</th><th>用户名</th><th>市场</th><th>授权状态</th><th>授权范围</th><th>到期时间</th><th>数据来源</th><th>操作</th></tr>
+{% for account in accounts %}
+{% set auth = auth_by_account.get(account.id) %}
+<tr><td>{{ account.display_name }}</td><td>{{ account.username }}</td><td>{{ account.market }}</td><td><span class="badge {{ 'ok' if auth and auth.status == 'ACTIVE' else 'warn' }}">{{ auth.status if auth else "未连接" }}</span></td><td>{{ (auth.scopes_json|json_loads)|join(", ") if auth else "无" }}</td><td>{{ auth.expires_at if auth else "无" }}</td><td><span class="badge mock">{{ account.source }}</span></td><td><a href="/accounts/{{ account.id }}">详情</a></td></tr>
+{% else %}<tr><td colspan="8">暂无账号，请先运行 seed 或连接 Mock TikTok。</td></tr>{% endfor %}
+</table>
+{% endblock %}

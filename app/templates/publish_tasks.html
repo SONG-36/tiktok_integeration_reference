@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>发布任务</h1>
+<form class="card" method="get"><label>状态筛选<select name="status"><option value="">全部</option><option>QUEUED</option><option>UPLOADING</option><option>PROCESSING</option><option>PUBLISHED</option><option>FAILED</option><option>CANCELLED</option></select></label><button>筛选</button></form>
+<table><tr><th>ID</th><th>内容</th><th>账号</th><th>店铺</th><th>商品</th><th>状态</th><th>平台发布</th><th>平台视频</th><th>失败原因</th><th>重试</th><th>来源</th></tr>
+{% for task in tasks %}<tr><td><a href="/publish-tasks/{{ task.id }}">{{ task.id }}</a></td><td>{{ task.content_asset.filename }}</td><td>{{ task.account.display_name }}</td><td>{{ task.shop.name }}</td><td>{{ task.product.name }}</td><td><span class="badge">{{ task.status }}</span></td><td>{{ task.platform_publish_id or "未生成" }}</td><td>{{ task.platform_video_id or "未发布" }}</td><td>{{ task.error_message or "无" }}</td><td>{{ task.retry_count }}</td><td><span class="badge mock">MOCK/SYSTEM</span></td></tr>{% else %}<tr><td colspan="11">暂无任务</td></tr>{% endfor %}
+</table>
+{% endblock %}

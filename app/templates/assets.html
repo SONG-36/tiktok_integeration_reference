@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>内容资产</h1>
+<form class="card" method="get"><div class="form-grid"><label>类型<select name="type"><option value="">全部</option><option>VIDEO</option><option>IMAGE</option></select></label><label>审核状态<select name="review_status"><option value="">全部</option><option>GENERATED</option><option>PENDING_REVIEW</option><option>APPROVED</option><option>REJECTED</option></select></label></div><button>筛选</button></form>
+<table><tr><th>内容 ID</th><th>类型</th><th>缩略图</th><th>文件名</th><th>来源</th><th>关联商品</th><th>审核状态</th><th>发布状态</th><th>真实文件</th><th>操作</th></tr>
+{% for asset in assets %}<tr><td>{{ asset.id }}</td><td>{{ asset.asset_type }}</td><td><span class="badge mock">Mock</span></td><td>{{ asset.filename }}</td><td>{{ asset.source }}</td><td>{{ asset.product.name if asset.product else "未关联" }}</td><td><span class="badge">{{ asset.review_status }}</span></td><td>{{ asset.publish_status if asset.publish_status is defined else "见发布任务" }}</td><td>{{ "是" if asset.file_path else "否" }}</td><td><a href="/assets/{{ asset.id }}">详情</a></td></tr>{% else %}<tr><td colspan="10">暂无资产</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card">
+  <p class="muted">当前目录没有现有生成模块，本页面创建明确标记为 MOCK_SEED 的{{ asset_type }}资产，用于保留生成入口和演示闭环。</p>
+  <form method="post">
+    <label>Prompt<textarea name="prompt" required>企业内部 TikTok 内容参考样机演示素材</textarea></label>
+    <button type="submit">生成 Mock {{ "视频" if asset_type == "VIDEO" else "图片" }}</button>
+  </form>
+</div>
+{% endblock %}

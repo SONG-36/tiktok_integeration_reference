@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>人工审核</h1>
+<div class="card"><p>{{ asset.filename if asset else "未找到资产" }} · 状态 {{ asset.review_status if asset }}</p></div>
+<form class="card" method="post" action="/assets/{{ asset.id }}/approve">
+  {% for check in checks %}<label><input type="checkbox" name="{{ check }}"> {{ check }}</label>{% endfor %}
+  <button>审核通过</button>
+</form>
+<form class="card" method="post" action="/assets/{{ asset.id }}/reject">
+  <label>驳回原因<textarea name="reason" required></textarea></label>
+  <button class="danger">审核驳回</button>
+</form>
+{% endblock %}

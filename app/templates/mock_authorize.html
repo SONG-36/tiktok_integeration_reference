@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Mock TikTok Authorization</h1>
+<div class="card">
+  <p class="danger-text">当前不是 TikTok 官方授权页。这里不会保存真实 TikTok token 或 Client Secret。</p>
+  <form method="post">
+    <label>测试账号<select name="account_id">{% for account in accounts %}<option value="{{ account.id }}">{{ account.display_name }} / {{ account.username }}</option>{% endfor %}</select></label>
+    <label>关联店铺<select name="shop_id"><option value="">不关联</option>{% for shop in shops %}<option value="{{ shop.id }}">{{ shop.name }} / {{ shop.market }}</option>{% endfor %}</select></label>
+    <div class="card">
+      <strong>测试授权范围</strong>
+      {% for scope in scopes %}<label><input type="checkbox" name="scopes" value="{{ scope }}" checked> {{ scope }} <span class="badge mock">内部 Mock scope</span></label>{% endfor %}
+    </div>
+    <button type="submit">确认授权</button><a class="button secondary" href="/accounts">取消</a>
+  </form>
+</div>
+{% endblock %}

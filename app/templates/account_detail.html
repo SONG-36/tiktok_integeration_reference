@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>账号详情</h1>
+<div class="card"><h2>{{ account.display_name if account else "未找到账号" }}</h2><p>{{ account.username if account }}</p></div>
+<table><tr><th>Authorization ID</th><th>店铺</th><th>状态</th><th>scopes</th><th>过期</th><th>revoked_at</th><th>最近验证</th><th>允许发布</th><th>Mock token 摘要</th><th>操作</th></tr>
+{% for auth in auths %}
+<tr><td>{{ auth.id }}</td><td>{{ auth.shop.name if auth.shop else "无" }}</td><td><span class="badge">{{ auth.status }}</span></td><td>{{ (auth.scopes_json|json_loads)|join(", ") }}</td><td>{{ auth.expires_at }}</td><td>{{ auth.revoked_at or "无" }}</td><td>{{ auth.last_verified_at or "无" }}</td><td>{{ "是" if auth.status == "ACTIVE" and "video.publish" in (auth.scopes_json|json_loads) else "否" }}</td><td>{{ auth.access_token_mock|mask_token }}</td><td>{% if auth.status == "ACTIVE" %}<form method="post" action="/authorizations/{{ auth.id }}/revoke"><button class="danger">解除授权</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="10">暂无授权</td></tr>{% endfor %}
+</table>
+{% endblock %}

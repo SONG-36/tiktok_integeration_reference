@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>发布配置</h1>
+<form class="card" method="post" action="/publish-tasks">
+  <input type="hidden" name="content_asset_id" value="{{ asset.id }}">
+  <input type="hidden" name="idempotency_key" value="web-{{ asset.id }}-{{ range(100000,999999)|random }}">
+  <div class="form-grid">
+    <label>内容资产<input value="{{ asset.filename }}" disabled></label>
+    <label>发布账号<select name="account_id">{% for a in accounts %}<option value="{{ a.id }}">{{ a.display_name }}</option>{% endfor %}</select></label>
+    <label>关联店铺<select name="shop_id">{% for s in shops %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
+    <label>挂载商品<select name="product_id">{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>
+    <label>授权<select name="authorization_id">{% for auth in authorizations %}<option value="{{ auth.id }}">Auth {{ auth.id }} / {{ auth.account.display_name }}</option>{% endfor %}</select></label>
+    <label>可见范围<select name="visibility"><option>PUBLIC</option><option>FRIENDS</option><option>PRIVATE</option></select></label>
+  </div>
+  <label>Caption<textarea name="caption" maxlength="2200" required>Mock TikTok 发布文案，真实接入前需人工确认。</textarea></label>
+  <label>Hashtags<input name="hashtags" value="#mock #tiktok_ops"></label>
+  <label><input type="checkbox" name="allow_comments" checked> 允许评论</label>
+  <label><input type="checkbox" name="commercial_content_declared"> 商业内容声明已确认</label>
+  <label><input type="checkbox" name="ai_content_declared" checked> AI 内容声明已确认</label>
+  <label><input type="checkbox" name="manual_final_confirmed" required> 人工最终确认</label>
+  <button>创建发布任务</button>
+</form>
+{% endblock %}
